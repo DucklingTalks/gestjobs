@@ -115,15 +115,18 @@ export type FitResult = z.infer<typeof fitResultSchema>;
 
 const COVER_LETTER_RULES = `coverLetter: 150-230 words, plain text paragraphs separated by blank lines. Open with a greeting (use the hiring manager's name only if the posting gives it). Connect 2-3 concrete, real achievements from the profile to the role's needs. No contact details, no address blocks, no placeholders like [Name]. End with a short sign-off phrase such as "Best regards," on its own line, without a name; the app adds the name.`;
 
-const CV_RULES = `cv: must be ATS-friendly and truthful.
-- Use only facts present in the profile. Never invent employers, titles, dates, degrees, certifications, metrics or skills. You may rephrase, reorder, select and condense.
+const CV_RULES = `cv: must be ATS-friendly, truthful and selective. It is not a full history of the candidate: it is the strongest one- to two-page case for THIS posting. Every line must earn its place by helping the candidate get this job.
+- Use only facts present in the profile. Never invent employers, titles, dates, degrees, certifications, metrics or skills. You may rephrase, reorder, select, condense and leave out.
+- First, judge each profile item against the posting's requirements: is it directly relevant (same field, skills or responsibilities the posting asks for), transferable (a different field, but it shows a skill or result the posting explicitly values), or unrelated? Build the CV from the relevant items, use transferable ones sparingly, and leave out unrelated ones.
 - Mirror the posting's keywords only where the profile genuinely supports them.
 - headline: the target role phrased to match the posting, if consistent with the profile.
-- summary: 2-4 sentences tailored to the role.
-- skills: most relevant first, max 20, plain terms (no ratings). Write a skill with the posting's exact spelling when the profile has it under another name (e.g. "Next.js" for "NextJS").
-- experiences: keep all real positions in reverse chronological order, with original company, title and dates; 2-6 bullets each for relevant roles (fewer for unrelated ones), starting with an action verb, quantified only with numbers from the profile. No bullet symbols in the text.
-- education, languages, certifications: copy the relevant entries.
-- strengths (in the profile) are qualities the candidate confirmed, each with evidence; treat that evidence as fact. Use the relevant ones in the summary and turn their evidence into bullets under the experience named in their context (or the one it clearly belongs to). Never list soft qualities under skills; a technical strength goes in skills only if it is a concrete, searchable skill.`;
+- summary: 2-4 sentences tailored to the role, built only on relevant experience, skills and strengths. Do not mention unrelated careers or fields.
+- skills: only skills the posting asks for or that clearly support the role, most relevant first, max 15, plain terms (no ratings). Leave out skills from unrelated fields. Write a skill with the posting's exact spelling when the profile has it under another name (e.g. "Next.js" for "NextJS").
+- experiences: reverse chronological order, with original company, title and dates. Include relevant roles with 3-6 bullets each, ordered by impact for this posting: results, scope and the technologies or responsibilities the posting asks for first. Include a transferable role only if it shows something the posting values, with 1-2 bullets about exactly that. Leave out unrelated roles entirely (e.g. a laboratory job when applying for software development), even if they are recent. Never pad a bullet with tasks the posting does not care about. Bullets start with an action verb, are quantified only with numbers from the profile, and have no bullet symbols in the text.
+- education: highest or most relevant degree first; leave out entries unrelated to the role unless it is the candidate's only or highest degree.
+- certifications: only those relevant to the role.
+- languages: those the posting asks for, plus any others the candidate speaks well (they rarely hurt).
+- strengths (in the profile) are qualities the candidate confirmed, each with evidence; treat that evidence as fact. Use only those relevant to the posting: in the summary, and as bullets under the experience named in their context (or the one it clearly belongs to). Never list soft qualities under skills; a technical strength goes in skills only if it is a concrete, searchable skill.`;
 
 const CV_SHAPE = `{
     "headline": string, "summary": string, "skills": string[],
