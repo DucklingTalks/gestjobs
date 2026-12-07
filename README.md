@@ -97,7 +97,7 @@ The reminder endpoint is **POST-only**, while Vercel native cron sends **GET** r
 | Authentication and security | Magic-link auth, SSR sessions, Postgres RLS, private storage, and scoped service-role access |
 | Job tracking | Applications CRUD, statuses, immutable history, platform URLs, and proposal capture |
 | Platforms and contacts | Seeded platform catalog, hostname inference, custom platforms and contacts |
-| Profile and AI job fit | Structured profile (with AI import from a PDF/DOCX CV), 1-10 fit score with summary, editable cover letter and an ATS-friendly tailored CV PDF, in the posting's language. For a fit of 4 or lower the cover letter and CV are only written on request, to save AI usage |
+| Profile and AI job fit | Structured profile (with AI import from a PDF/DOCX CV), 1-10 fit score with summary, editable cover letter and an ATS-friendly tailored CV PDF, in the posting's language. For a fit of 4 or lower the cover letter and CV are only written on request, to save AI usage. Optional CV photo (never sent to the AI), and AI-drafted answers to the questions an application form asks, with an optional character limit |
 | Reminders and dashboard | Scheduled reminders, idempotent Resend delivery, protected cron endpoint, counters, and pending list. A due application shows a ready-to-send follow-up message (English or Spanish) addressed to its recruiter contact |
 | Developer workflow | Vitest tests, ESLint, CI, smoke-test checklist, and production build |
 
@@ -208,7 +208,9 @@ Full per-scenario checklist (every spec scenario mapped to a static check or run
 │   ├── migrations/           001 schema, 002 buckets, 003 reminder trigger,
 │                             004 profiles, 005 fit analyses, 006 drop resumes,
                              007 fit strengths/gaps, 008 ATS keywords,
-                             009 personal ATS aliases
+                             009 personal ATS aliases, 010 profile strengths,
+                             011 per-user AI keys, 012 CV photo,
+                             013 application question answers
 │   └── seed.sql              10 global platforms (LinkedIn, Indeed, etc.)
 ├── tests/                    Vitest unit tests (PR 6)
 │   ├── platforms/infer.test.ts
