@@ -4,10 +4,14 @@ import { z } from "zod";
 import { tailoredCvSchema } from "@/lib/ai/fit";
 import { applyKeywords, parseStoredKeywords } from "@/lib/ats/cv";
 import { cvFileName, renderCvPdf } from "@/lib/cv/pdf";
+import { downloadPhoto, loadPhotoPath } from "@/lib/cv/photo";
 import { createClient } from "@/lib/supabase/server";
 import { PROFILE_COLUMNS, profileFromRow } from "@/lib/validation/profile";
 
-/** GET /fit/[id]/cv — download the tailored CV as an ATS-friendly PDF. */
+/**
+ * GET /fit/[id]/cv — download the tailored CV as an ATS-friendly PDF.
+ * Includes the profile photo when there is one, unless `?photo=0`.
+ */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!z.string().uuid().safeParse(id).success) {
@@ -43,6 +47,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!cv.success) return new NextResponse("This CV could not be generated.", { status: 422 });
 
   const profile = profileFromRow(profileRow);
+  const withPhoto = new URL(request.url).searchParams.get("photo") !== "0";
+  const photo = withPhoto ? await downloadPhoto(supabase, await loadPhotoPath(supabase, user.id)) : null;
   const pdf = await renderCvPdf({
     cv: applyKeywords(cv.data, parseStoredKeywords(analysis.keywords)),
     contact: {
@@ -54,6 +60,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     },
     language: analysis.language,
     jobTitle: analysis.job_title,
+    photo,
   });
 
   const fileName = cvFileName(profile.fullName, analysis.job_title);

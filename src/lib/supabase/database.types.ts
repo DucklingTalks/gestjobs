@@ -270,6 +270,7 @@ export interface Database {
           education: Json;
           certifications: Json;
           strengths: Json;
+          photo_path: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -288,6 +289,7 @@ export interface Database {
           education?: Json;
           certifications?: Json;
           strengths?: Json;
+          photo_path?: string | null;
           created_at?: string;
           updated_at?: string;
         };

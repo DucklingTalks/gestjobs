@@ -9,7 +9,7 @@
  * before the user reviews and saves.
  */
 
-import { startTransition, useActionState, useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 
 import { SubmitButton } from "@/components/form-buttons";
@@ -47,7 +47,16 @@ function splitSkills(value: string): string[] {
     .filter(Boolean);
 }
 
-export function ProfileForm({ initial, aiEnabled }: { initial: Profile; aiEnabled: boolean }) {
+export function ProfileForm({
+  initial,
+  aiEnabled,
+  photo,
+}: {
+  initial: Profile;
+  aiEnabled: boolean;
+  /** The photo card; it has its own forms, so it sits outside the profile form. */
+  photo?: ReactNode;
+}) {
   const [profile, setProfile] = useState<Profile>(initial);
   const [skillsText, setSkillsText] = useState(initial.skills.join(", "));
   const [state, formAction, isPending] = useActionState(saveProfile, initialState);
@@ -137,6 +146,8 @@ export function ProfileForm({ initial, aiEnabled }: { initial: Profile; aiEnable
         onImported={replace}
         aiEnabled={aiEnabled}
       />
+
+      {photo}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {state.error ? (

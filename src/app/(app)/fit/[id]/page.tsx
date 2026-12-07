@@ -10,6 +10,7 @@ import { resolveAi } from "@/lib/ai/access";
 import { tailoredCvSchema } from "@/lib/ai/fit";
 import { applyKeywords, parseStoredKeywords } from "@/lib/ats/cv";
 import { profileEvidence } from "@/lib/ats/keywords";
+import { loadPhotoPath, signedPhotoUrl } from "@/lib/cv/photo";
 import { createClient } from "@/lib/supabase/server";
 import { PROFILE_COLUMNS, profileFromRow } from "@/lib/validation/profile";
 
@@ -49,6 +50,7 @@ export default async function FitAnalysisPage({ params }: { params: Promise<{ id
 
   const profile = profileFromRow(profileRow);
   const aiEnabled = (await resolveAi(supabase, user)).ok;
+  const photoUrl = await signedPhotoUrl(supabase, await loadPhotoPath(supabase, user.id));
   // Low fits skip the documents until the candidate asks for them.
   const hasDocuments = analysis.cover_letter.trim() !== "";
   const keywords = parseStoredKeywords(analysis.keywords);
@@ -152,14 +154,21 @@ export default async function FitAnalysisPage({ params }: { params: Promise<{ id
               description="Built only from your profile, reordered and rephrased for this role."
               actions={
                 cv.success ? (
-                  <a href={`/fit/${analysis.id}/cv`} className={buttonStyles.primary} download>
-                    Download PDF
-                  </a>
+                  <div className="flex flex-col items-end gap-1">
+                    <a href={`/fit/${analysis.id}/cv`} className={buttonStyles.primary} download>
+                      Download PDF
+                    </a>
+                    {photoUrl ? (
+                      <a href={`/fit/${analysis.id}/cv?photo=0`} className={`text-xs ${buttonStyles.link}`} download>
+                        Without photo
+                      </a>
+                    ) : null}
+                  </div>
                 ) : null
               }
             >
               {cv.success ? (
-                <CvPreview cv={cv.data} contact={contact} language={analysis.language} />
+                <CvPreview cv={cv.data} contact={contact} language={analysis.language} photoUrl={photoUrl} />
               ) : (
                 <p className="text-sm text-slate-500">This CV could not be displayed. Run the analysis again.</p>
               )}

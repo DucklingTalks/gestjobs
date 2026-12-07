@@ -40,6 +40,8 @@ const PROFILE_MESSAGES: Record<string, string> = {
   "profile-saved": "Profile saved.",
   "alias-deleted": "Alias removed.",
   "strengths-added": "Strengths added to your profile.",
+  "photo-saved": "Photo saved. It will appear on your tailored CVs.",
+  "photo-removed": "Photo removed.",
 };
 
 const FIT_MESSAGES: Record<string, string> = {
