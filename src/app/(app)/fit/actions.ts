@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { resolveAi } from "@/lib/ai/access";
+import { answerApplicationQuestion, MAX_QUESTION_CHARS, parseAnswerLimit, type QuestionAnswer } from "@/lib/ai/answers";
 import { extractDocumentText } from "@/lib/ai/documents";
 import { analyzeFit, finalizeCoverLetter, writeFitDocuments, type FitDocuments } from "@/lib/ai/fit";
 import { parseStoredKeywords, toStoredKeywords } from "@/lib/ats/cv";
@@ -378,6 +379,173 @@ export async function confirmKeywordAlias(formData: FormData) {
   revalidatePath(`/fit/${id}`);
   revalidatePath("/profile");
   redirect(`/fit/${id}?status=alias-saved#keywords`);
+}
+
+// --- Application questions ------------------------------------------------------
+
+/**
+ * Draft an answer with the AI from the profile, the posting and the fit
+ * assessment of one of the user's analyses.
+ */
+async function draftAnswer(
+  supabase: Supabase,
+  user: { id: string; email?: string | null },
+  analysisId: string,
+  question: string,
+  maxChars: number | null,
+): Promise<{ ok: true; data: QuestionAnswer; model: string } | { ok: false; error: string }> {
+  const access = await resolveAi(supabase, { id: user.id, email: user.email ?? undefined });
+  if (!access.ok) return access;
+
+  const [{ data: analysis }, { data: profileRow }] = await Promise.all([
+    supabase
+      .from("fit_analyses")
+      .select("job_text, job_title, company, language, summary, strengths, gaps")
+      .eq("id", analysisId)
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase.from("profiles").select(PROFILE_COLUMNS).eq("user_id", user.id).maybeSingle(),
+  ]);
+  if (!analysis) return { ok: false, error: "This analysis no longer exists." };
+
+  const profile = profileFromRow(profileRow);
+  if (!isProfileUsable(profile)) {
+    return { ok: false, error: "Complete your profile first so the answer has something to draw on." };
+  }
+
+  const result = await answerApplicationQuestion(
+    access.config,
+    profile,
+    {
+      jobText: analysis.job_text,
+      jobTitle: analysis.job_title,
+      company: analysis.company,
+      language: analysis.language,
+      summary: analysis.summary,
+      strengths: analysis.strengths,
+      gaps: analysis.gaps,
+    },
+    question,
+    maxChars,
+  );
+  return result.ok ? { ...result, model: access.config.model } : result;
+}
+
+/** Add a question from the application form and draft its answer. */
+export async function askApplicationQuestion(formData: FormData) {
+  const id = String(formData.get("id") ?? "");
+  if (!idSchema.safeParse(id).success) redirect("/fit");
+  const back = (message: string): never => redirect(`/fit/${id}?error=${encodeURIComponent(message)}#questions`);
+
+  const question = String(formData.get("question") ?? "").trim();
+  if (!question) back("Type the question the application asks.");
+  if (question.length > MAX_QUESTION_CHARS) back(`Keep the question under ${MAX_QUESTION_CHARS} characters.`);
+  const limit = parseAnswerLimit(formData.get("maxChars"));
+  if (!limit.ok) back(limit.error);
+  const maxChars = (limit as { ok: true; value: number | null }).value;
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const result = await draftAnswer(supabase, user, id, question, maxChars);
+  if (!result.ok) back(result.error);
+  const { data, model } = result as Extract<typeof result, { ok: true }>;
+
+  const { error } = await supabase.from("fit_answers").insert({
+    user_id: user.id,
+    analysis_id: id,
+    question,
+    max_chars: maxChars,
+    answer: data.answer,
+    note: data.note,
+    model,
+  });
+  if (error) back("The answer was written but could not be saved.");
+
+  revalidatePath(`/fit/${id}`);
+  redirect(`/fit/${id}?status=answer-ready#questions`);
+}
+
+/** Load one of the user's answers, or go back to the analysis. */
+async function loadAnswer(supabase: Supabase, userId: string, formData: FormData) {
+  const answerId = String(formData.get("answerId") ?? "");
+  if (!idSchema.safeParse(answerId).success) redirect("/fit");
+  const { data } = await supabase
+    .from("fit_answers")
+    .select("id, analysis_id, question, max_chars")
+    .eq("id", answerId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!data) redirect("/fit");
+  return data;
+}
+
+/** Write the answer again, e.g. after updating the profile. */
+export async function regenerateAnswer(formData: FormData) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const row = await loadAnswer(supabase, user.id, formData);
+  const back = (message: string): never =>
+    redirect(`/fit/${row.analysis_id}?error=${encodeURIComponent(message)}#answer-${row.id}`);
+
+  const result = await draftAnswer(supabase, user, row.analysis_id, row.question, row.max_chars);
+  if (!result.ok) back(result.error);
+  const { data, model } = result as Extract<typeof result, { ok: true }>;
+
+  const { error } = await supabase
+    .from("fit_answers")
+    .update({ answer: data.answer, note: data.note, model, updated_at: new Date().toISOString() })
+    .eq("id", row.id)
+    .eq("user_id", user.id);
+  if (error) back("The answer was written but could not be saved.");
+
+  revalidatePath(`/fit/${row.analysis_id}`);
+  redirect(`/fit/${row.analysis_id}?status=answer-ready#answer-${row.id}`);
+}
+
+/** Save the candidate's edits to an answer. */
+export async function saveAnswer(formData: FormData) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const row = await loadAnswer(supabase, user.id, formData);
+  const answer = String(formData.get("answer") ?? "").slice(0, 12_000);
+
+  const { error } = await supabase
+    .from("fit_answers")
+    .update({ answer, updated_at: new Date().toISOString() })
+    .eq("id", row.id)
+    .eq("user_id", user.id);
+  if (error) {
+    redirect(`/fit/${row.analysis_id}?error=${encodeURIComponent("Unable to save the answer.")}#answer-${row.id}`);
+  }
+
+  revalidatePath(`/fit/${row.analysis_id}`);
+  redirect(`/fit/${row.analysis_id}?status=answer-saved#answer-${row.id}`);
+}
+
+export async function deleteAnswer(formData: FormData) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const row = await loadAnswer(supabase, user.id, formData);
+  await supabase.from("fit_answers").delete().eq("id", row.id).eq("user_id", user.id);
+
+  revalidatePath(`/fit/${row.analysis_id}`);
+  redirect(`/fit/${row.analysis_id}?status=answer-deleted#questions`);
 }
 
 export async function deleteAnalysis(formData: FormData) {

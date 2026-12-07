@@ -51,6 +51,9 @@ const FIT_MESSAGES: Record<string, string> = {
   "keyword-updated": "CV wording updated.",
   "alias-saved": "Saved. Future analyses will match it too.",
   "analysis-deleted": "Analysis deleted.",
+  "answer-ready": "Answer ready. Review it before you paste it.",
+  "answer-saved": "Answer saved.",
+  "answer-deleted": "Question removed.",
   "strengths-added": "Strengths added to your profile. Re-run the analysis to use them.",
 };
 

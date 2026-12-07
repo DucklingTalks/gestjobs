@@ -18,6 +18,7 @@ import { deleteAnalysis, generateFitDocuments, reanalyzeFit } from "../actions";
 import { CoverLetterEditor } from "./cover-letter";
 import { CvPreview } from "./cv-preview";
 import { KeywordsCard } from "./keywords";
+import { AnswerItem, AskQuestionForm } from "./questions";
 
 export const metadata: Metadata = { title: "Fit analysis" };
 
@@ -31,7 +32,7 @@ export default async function FitAnalysisPage({ params }: { params: Promise<{ id
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const [{ data: analysis }, { data: profileRow }] = await Promise.all([
+  const [{ data: analysis }, { data: profileRow }, { data: answers }] = await Promise.all([
     supabase
       .from("fit_analyses")
       .select(
@@ -45,6 +46,12 @@ export default async function FitAnalysisPage({ params }: { params: Promise<{ id
       .select(PROFILE_COLUMNS)
       .eq("user_id", user.id)
       .maybeSingle(),
+    supabase
+      .from("fit_answers")
+      .select("id, question, max_chars, answer, note, updated_at")
+      .eq("analysis_id", id)
+      .eq("user_id", user.id)
+      .order("created_at"),
   ]);
   if (!analysis) notFound();
 
@@ -189,6 +196,42 @@ export default async function FitAnalysisPage({ params }: { params: Promise<{ id
           </Card>
         )}
 
+        <div id="questions" className="scroll-mt-20">
+          <Card
+            title="Application questions"
+            description="Paste a question the application form asks. The AI answers it from your profile and this posting, without inventing anything."
+          >
+            {answers?.length ? (
+              <ul className="mb-6 space-y-4">
+                {answers.map((row) => (
+                  <AnswerItem
+                    // Remount after a save or rewrite so the editor shows the stored text.
+                    key={`${row.id}-${row.updated_at}`}
+                    aiEnabled={aiEnabled}
+                    item={{
+                      id: row.id,
+                      question: row.question,
+                      maxChars: row.max_chars,
+                      answer: row.answer,
+                      note: row.note,
+                    }}
+                  />
+                ))}
+              </ul>
+            ) : null}
+            {aiEnabled ? (
+              <AskQuestionForm analysisId={analysis.id} />
+            ) : (
+              <p className="text-sm text-slate-600">
+                <Link href="/settings" className={buttonStyles.link}>
+                  Add your AI API key in Settings
+                </Link>{" "}
+                to answer application questions.
+              </p>
+            )}
+          </Card>
+        </div>
+
         <Card title="Job posting">
           <details>
             <summary className="cursor-pointer text-sm font-medium text-accent-700">Show the analysed text</summary>
@@ -212,7 +255,7 @@ export default async function FitAnalysisPage({ params }: { params: Promise<{ id
             <SubmitButton
               variant="dangerLink"
               pendingLabel="Deleting…"
-              confirmMessage="Delete this analysis, its cover letter and tailored CV?"
+              confirmMessage="Delete this analysis, its cover letter, tailored CV and answers?"
             >
               Delete analysis
             </SubmitButton>

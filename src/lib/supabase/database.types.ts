@@ -368,6 +368,42 @@ export interface Database {
           },
         ];
       };
+      fit_answers: {
+        Row: {
+          id: string;
+          user_id: string;
+          analysis_id: string;
+          question: string;
+          max_chars: number | null;
+          answer: string;
+          note: string;
+          model: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          analysis_id: string;
+          question: string;
+          max_chars?: number | null;
+          answer?: string;
+          note?: string;
+          model?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["fit_answers"]["Insert"]>;
+        Relationships: [
+          {
+            foreignKeyName: "fit_answers_analysis_id_fkey";
+            columns: ["analysis_id"];
+            isOneToOne: false;
+            referencedRelation: "fit_analyses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       reminder_dispatches: {
         Row: {
           id: string;
