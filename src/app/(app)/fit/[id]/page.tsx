@@ -10,6 +10,7 @@ import { resolveAi } from "@/lib/ai/access";
 import { tailoredCvSchema } from "@/lib/ai/fit";
 import { applyKeywords, parseStoredKeywords } from "@/lib/ats/cv";
 import { profileEvidence } from "@/lib/ats/keywords";
+import { loadPhotoPath, signedPhotoUrl } from "@/lib/cv/photo";
 import { createClient } from "@/lib/supabase/server";
 import { PROFILE_COLUMNS, profileFromRow } from "@/lib/validation/profile";
 
@@ -17,6 +18,7 @@ import { deleteAnalysis, generateFitDocuments, reanalyzeFit } from "../actions";
 import { CoverLetterEditor } from "./cover-letter";
 import { CvPreview } from "./cv-preview";
 import { KeywordsCard } from "./keywords";
+import { AnswerItem, AskQuestionForm } from "./questions";
 
 export const metadata: Metadata = { title: "Fit analysis" };
 
@@ -30,7 +32,7 @@ export default async function FitAnalysisPage({ params }: { params: Promise<{ id
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const [{ data: analysis }, { data: profileRow }] = await Promise.all([
+  const [{ data: analysis }, { data: profileRow }, { data: answers }] = await Promise.all([
     supabase
       .from("fit_analyses")
       .select(
@@ -44,11 +46,18 @@ export default async function FitAnalysisPage({ params }: { params: Promise<{ id
       .select(PROFILE_COLUMNS)
       .eq("user_id", user.id)
       .maybeSingle(),
+    supabase
+      .from("fit_answers")
+      .select("id, question, max_chars, answer, note, updated_at")
+      .eq("analysis_id", id)
+      .eq("user_id", user.id)
+      .order("created_at"),
   ]);
   if (!analysis) notFound();
 
   const profile = profileFromRow(profileRow);
   const aiEnabled = (await resolveAi(supabase, user)).ok;
+  const photoUrl = await signedPhotoUrl(supabase, await loadPhotoPath(supabase, user.id));
   // Low fits skip the documents until the candidate asks for them.
   const hasDocuments = analysis.cover_letter.trim() !== "";
   const keywords = parseStoredKeywords(analysis.keywords);
@@ -152,14 +161,21 @@ export default async function FitAnalysisPage({ params }: { params: Promise<{ id
               description="Built only from your profile, reordered and rephrased for this role."
               actions={
                 cv.success ? (
-                  <a href={`/fit/${analysis.id}/cv`} className={buttonStyles.primary} download>
-                    Download PDF
-                  </a>
+                  <div className="flex flex-col items-end gap-1">
+                    <a href={`/fit/${analysis.id}/cv`} className={buttonStyles.primary} download>
+                      Download PDF
+                    </a>
+                    {photoUrl ? (
+                      <a href={`/fit/${analysis.id}/cv?photo=0`} className={`text-xs ${buttonStyles.link}`} download>
+                        Without photo
+                      </a>
+                    ) : null}
+                  </div>
                 ) : null
               }
             >
               {cv.success ? (
-                <CvPreview cv={cv.data} contact={contact} language={analysis.language} />
+                <CvPreview cv={cv.data} contact={contact} language={analysis.language} photoUrl={photoUrl} />
               ) : (
                 <p className="text-sm text-slate-500">This CV could not be displayed. Run the analysis again.</p>
               )}
@@ -179,6 +195,42 @@ export default async function FitAnalysisPage({ params }: { params: Promise<{ id
             </form>
           </Card>
         )}
+
+        <div id="questions" className="scroll-mt-20">
+          <Card
+            title="Application questions"
+            description="Paste a question the application form asks. The AI answers it from your profile and this posting, without inventing anything."
+          >
+            {answers?.length ? (
+              <ul className="mb-6 space-y-4">
+                {answers.map((row) => (
+                  <AnswerItem
+                    // Remount after a save or rewrite so the editor shows the stored text.
+                    key={`${row.id}-${row.updated_at}`}
+                    aiEnabled={aiEnabled}
+                    item={{
+                      id: row.id,
+                      question: row.question,
+                      maxChars: row.max_chars,
+                      answer: row.answer,
+                      note: row.note,
+                    }}
+                  />
+                ))}
+              </ul>
+            ) : null}
+            {aiEnabled ? (
+              <AskQuestionForm analysisId={analysis.id} />
+            ) : (
+              <p className="text-sm text-slate-600">
+                <Link href="/settings" className={buttonStyles.link}>
+                  Add your AI API key in Settings
+                </Link>{" "}
+                to answer application questions.
+              </p>
+            )}
+          </Card>
+        </div>
 
         <Card title="Job posting">
           <details>
@@ -203,7 +255,7 @@ export default async function FitAnalysisPage({ params }: { params: Promise<{ id
             <SubmitButton
               variant="dangerLink"
               pendingLabel="Deleting…"
-              confirmMessage="Delete this analysis, its cover letter and tailored CV?"
+              confirmMessage="Delete this analysis, its cover letter, tailored CV and answers?"
             >
               Delete analysis
             </SubmitButton>

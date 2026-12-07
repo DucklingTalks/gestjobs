@@ -10,7 +10,17 @@ export type CvContact = {
 };
 
 /** On-screen rendering of the tailored CV, mirroring the PDF layout. */
-export function CvPreview({ cv, contact, language }: { cv: TailoredCv; contact: CvContact; language: string }) {
+export function CvPreview({
+  cv,
+  contact,
+  language,
+  photoUrl = null,
+}: {
+  cv: TailoredCv;
+  contact: CvContact;
+  language: string;
+  photoUrl?: string | null;
+}) {
   const labels = cvLabels(language);
   const contactLine = [contact.location, contact.email, contact.phone].filter(Boolean).join(" · ");
   const links = cvLinks(contact.links);
@@ -23,30 +33,36 @@ export function CvPreview({ cv, contact, language }: { cv: TailoredCv; contact: 
 
   return (
     <article lang={language} className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-800 sm:p-8">
-      <header>
-        <h2 className="text-xl font-bold text-slate-900">{contact.fullName || "Your name"}</h2>
-        {cv.headline ? <p className="mt-0.5 font-medium text-slate-700">{cv.headline}</p> : null}
-        {contactLine ? <p className="mt-1 break-words text-xs text-slate-600">{contactLine}</p> : null}
-        {links.length ? (
-          <p className="mt-0.5 break-words text-xs text-slate-600">
-            {links.map((link, index) => (
-              <span key={index}>
-                {index > 0 ? " · " : null}
-                {link.href ? (
-                  <a
-                    href={link.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline decoration-slate-300 underline-offset-2 hover:text-slate-900 hover:decoration-slate-500"
-                  >
-                    {link.text}
-                  </a>
-                ) : (
-                  link.text
-                )}
-              </span>
-            ))}
-          </p>
+      <header className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-xl font-bold text-slate-900">{contact.fullName || "Your name"}</h2>
+          {cv.headline ? <p className="mt-0.5 font-medium text-slate-700">{cv.headline}</p> : null}
+          {contactLine ? <p className="mt-1 break-words text-xs text-slate-600">{contactLine}</p> : null}
+          {links.length ? (
+            <p className="mt-0.5 break-words text-xs text-slate-600">
+              {links.map((link, index) => (
+                <span key={index}>
+                  {index > 0 ? " · " : null}
+                  {link.href ? (
+                    <a
+                      href={link.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline decoration-slate-300 underline-offset-2 hover:text-slate-900 hover:decoration-slate-500"
+                    >
+                      {link.text}
+                    </a>
+                  ) : (
+                    link.text
+                  )}
+                </span>
+              ))}
+            </p>
+          ) : null}
+        </div>
+        {photoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL
+          <img src={photoUrl} alt="" className="h-20 w-20 shrink-0 object-cover" />
         ) : null}
       </header>
 

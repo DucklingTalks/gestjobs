@@ -14,6 +14,7 @@ import {
   type InterviewTurn,
 } from "@/lib/ai/interview";
 import { importResumeText } from "@/lib/ai/resume-import";
+import { loadPhotoPath, PHOTO_BUCKET, photoContentType, photoPath, readPhotoUpload } from "@/lib/cv/photo";
 import { createClient } from "@/lib/supabase/server";
 import { candidateAnswers, MIN_ANSWERS_TO_SUMMARIZE, transcriptSchema } from "@/lib/validation/interview";
 import {
@@ -110,6 +111,66 @@ export async function importResume(
   if (!result.ok) return { error: result.error, profile: null, importedAt: null };
 
   return { error: null, profile: result.data, importedAt: Date.now() };
+}
+
+// --- CV photo -----------------------------------------------------------------
+
+const photoError = (message: string): never => redirect(`/profile?error=${encodeURIComponent(message)}#photo`);
+
+/** Upload or replace the optional CV photo. The previous file is deleted. */
+export async function uploadProfilePhoto(formData: FormData) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const file = formData.get("photo");
+  if (!(file instanceof File) || !file.size) photoError("Choose a JPG or PNG image first.");
+  const checked = await readPhotoUpload(file as File);
+  if (!checked.ok) photoError(checked.error);
+  const { photo } = checked as Extract<typeof checked, { ok: true }>;
+
+  const { data: existing } = await supabase.from("profiles").select("photo_path").eq("user_id", user.id).maybeSingle();
+  const path = photoPath(user.id, photo.type);
+  const { error: uploadError } = await supabase.storage
+    .from(PHOTO_BUCKET)
+    .upload(path, photo.bytes, { contentType: photoContentType(photo.type), upsert: false });
+  if (uploadError) photoError("Unable to upload the photo. Try again in a moment.");
+
+  const { error } = existing
+    ? await supabase.from("profiles").update({ photo_path: path, updated_at: new Date().toISOString() }).eq("user_id", user.id)
+    : await supabase.from("profiles").insert({ user_id: user.id, email: user.email ?? "", photo_path: path });
+  if (error) {
+    await supabase.storage.from(PHOTO_BUCKET).remove([path]);
+    photoError("Unable to save the photo. Try again in a moment.");
+  }
+  if (existing?.photo_path) await supabase.storage.from(PHOTO_BUCKET).remove([existing.photo_path]);
+
+  revalidatePath("/profile");
+  redirect("/profile?status=photo-saved#photo");
+}
+
+/** Remove the CV photo. Future CV downloads come without it. */
+export async function removeProfilePhoto() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const path = await loadPhotoPath(supabase, user.id);
+  if (!path) redirect("/profile#photo");
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({ photo_path: null, updated_at: new Date().toISOString() })
+    .eq("user_id", user.id);
+  if (error) photoError("Unable to remove the photo.");
+  await supabase.storage.from(PHOTO_BUCKET).remove([path as string]);
+
+  revalidatePath("/profile");
+  redirect("/profile?status=photo-removed#photo");
 }
 
 /** Remove one personal ATS alias. Existing analyses keep their keywords as they are. */

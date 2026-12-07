@@ -40,6 +40,8 @@ const PROFILE_MESSAGES: Record<string, string> = {
   "profile-saved": "Profile saved.",
   "alias-deleted": "Alias removed.",
   "strengths-added": "Strengths added to your profile.",
+  "photo-saved": "Photo saved. It will appear on your tailored CVs.",
+  "photo-removed": "Photo removed.",
 };
 
 const FIT_MESSAGES: Record<string, string> = {
@@ -49,6 +51,9 @@ const FIT_MESSAGES: Record<string, string> = {
   "keyword-updated": "CV wording updated.",
   "alias-saved": "Saved. Future analyses will match it too.",
   "analysis-deleted": "Analysis deleted.",
+  "answer-ready": "Answer ready. Review it before you paste it.",
+  "answer-saved": "Answer saved.",
+  "answer-deleted": "Question removed.",
   "strengths-added": "Strengths added to your profile. Re-run the analysis to use them.",
 };
 

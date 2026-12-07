@@ -1,6 +1,21 @@
-import { PDFDocument, PDFString, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
+import {
+  clip,
+  endPath,
+  PDFDocument,
+  PDFString,
+  popGraphicsState,
+  pushGraphicsState,
+  rectangle,
+  rgb,
+  StandardFonts,
+  type PDFFont,
+  type PDFImage,
+  type PDFPage,
+} from "pdf-lib";
 
 import type { TailoredCv } from "@/lib/ai/fit";
+
+import type { CvPhoto } from "./photo";
 
 import { cvLabels, cvLinks, formatCvRange, joinParts, type CvLink } from "./format";
 
@@ -9,7 +24,9 @@ import { cvLabels, cvLinks, formatCvRange, joinParts, type CvLink } from "./form
  *
  * Choices that keep applicant tracking systems able to parse it:
  * - one column, left-aligned, read top to bottom; no tables, columns,
- *   images, icons, headers/footers or text boxes;
+ *   icons, headers/footers or text boxes;
+ * - the optional photo is a plain image beside the name: parsers skip it,
+ *   and the header text keeps its reading order next to it;
  * - real text in a standard font (Helvetica), so it can be selected and
  *   extracted; standard section headings;
  * - each fact on its own line (dates below the title instead of
@@ -27,6 +44,8 @@ export type CvPdfContact = {
 
 const PAGE = { width: 595.28, height: 841.89 }; // A4 in points
 const MARGIN = { x: 54, top: 54, bottom: 54 };
+const PHOTO_SIZE = 78; // points, square
+const PHOTO_GAP = 16;
 const COLORS = { text: rgb(0.1, 0.1, 0.12), muted: rgb(0.32, 0.34, 0.38), rule: rgb(0.75, 0.77, 0.8) };
 
 const REPLACEMENTS: Record<string, string> = {
@@ -45,7 +64,9 @@ const REPLACEMENTS: Record<string, string> = {
 class Writer {
   private page: PDFPage;
   private y: number;
-  private readonly width = PAGE.width - MARGIN.x * 2;
+  private readonly fullWidth = PAGE.width - MARGIN.x * 2;
+  /** Space kept free on the right of the first page's header (the photo). */
+  private reserve: { width: number; bottom: number; page: PDFPage } | null = null;
   private readonly encodable = new Map<string, boolean>();
 
   constructor(
@@ -55,6 +76,37 @@ class Writer {
   ) {
     this.page = doc.addPage([PAGE.width, PAGE.height]);
     this.y = PAGE.height - MARGIN.top;
+  }
+
+  /** Line width at the current position: narrower beside the photo. */
+  private get width(): number {
+    const r = this.reserve;
+    return r && r.page === this.page && this.y > r.bottom ? this.fullWidth - r.width : this.fullWidth;
+  }
+
+  /**
+   * Draw a square photo in the top-right corner of the first page, cropped
+   * to fill the square, and keep the header text clear of it.
+   */
+  photo(image: PDFImage) {
+    const size = PHOTO_SIZE;
+    const x = PAGE.width - MARGIN.x - size;
+    const y = PAGE.height - MARGIN.top - size;
+    const scale = Math.max(size / image.width, size / image.height);
+    const w = image.width * scale;
+    const h = image.height * scale;
+    this.page.pushOperators(pushGraphicsState(), rectangle(x, y, size, size), clip(), endPath());
+    this.page.drawImage(image, { x: x - (w - size) / 2, y: y - (h - size) / 2, width: w, height: h });
+    this.page.pushOperators(popGraphicsState());
+    this.reserve = { width: size + PHOTO_GAP, bottom: y, page: this.page };
+  }
+
+  /** Move below the photo, if the header text was shorter than it. */
+  clearPhoto() {
+    if (this.reserve && this.reserve.page === this.page && this.y > this.reserve.bottom) {
+      this.y = this.reserve.bottom - 4;
+    }
+    this.reserve = null;
   }
 
   /** Replace characters the standard (WinAnsi) font cannot encode. */
@@ -230,11 +282,14 @@ export async function renderCvPdf({
   contact,
   language,
   jobTitle,
+  photo = null,
 }: {
   cv: TailoredCv;
   contact: CvPdfContact;
   language: string;
   jobTitle: string;
+  /** Optional photo, printed beside the name. */
+  photo?: CvPhoto | null;
 }): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   const regular = await doc.embedFont(StandardFonts.Helvetica);
@@ -251,12 +306,22 @@ export async function renderCvPdf({
   doc.setCreator("gestjobs");
   doc.setProducer("gestjobs");
 
+  if (photo) {
+    try {
+      w.photo(photo.type === "jpeg" ? await doc.embedJpg(photo.bytes) : await doc.embedPng(photo.bytes));
+    } catch (error) {
+      // A corrupt image should not block the CV; it is printed without it.
+      console.error("[cv] photo could not be embedded", error instanceof Error ? error.message : error);
+    }
+  }
+
   // Header: name, headline, contact details (one per line group, plain text).
   w.text(name, { size: 18, bold: true, after: 2 });
   if (cv.headline) w.text(cv.headline, { size: 11.5, color: COLORS.muted, after: 3 });
   const contactLine = [contact.location, contact.email, contact.phone].filter(Boolean).join(" | ");
   if (contactLine) w.text(contactLine, { size: 9.5, color: COLORS.muted, after: 1 });
   w.links(cvLinks(contact.links));
+  w.clearPhoto();
 
   if (cv.summary) {
     w.heading(labels.summary);

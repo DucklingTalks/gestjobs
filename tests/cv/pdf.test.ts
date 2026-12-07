@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { tailoredCvSchema } from "@/lib/ai/fit";
 import { cvLinks } from "@/lib/cv/format";
 import { cvFileName, renderCvPdf } from "@/lib/cv/pdf";
+import { detectPhotoType } from "@/lib/cv/photo";
 
 const cv = tailoredCvSchema.parse({
   headline: "Desarrolladora Frontend Senior",
@@ -38,6 +39,14 @@ const cv = tailoredCvSchema.parse({
   languages: [{ language: "Español", level: "Nativo" }, { language: "Inglés", level: "C1" }],
   certifications: [{ name: "AWS Certified Developer", issuer: "Amazon", year: "2023" }],
 });
+
+// 1x1 grey PNG.
+const TINY_PNG = new Uint8Array(
+  Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+);
 
 const contact = {
   fullName: "Ana Pérez Núñez",
@@ -107,9 +116,39 @@ describe("renderCvPdf (ATS readability)", () => {
     ]);
   });
 
+  it("adds an optional photo without changing the text or its order", async () => {
+    const photo = { bytes: TINY_PNG, type: "png" as const };
+    const bytes = await renderCvPdf({ cv, contact, language: "es", jobTitle: "Frontend Lead", photo });
+    expect(Buffer.from(bytes).toString("latin1")).toContain("/Subtype /Image");
+
+    const pdf = await getDocumentProxy(new Uint8Array(bytes));
+    const { text } = await extractText(pdf, { mergePages: true });
+    const order = ["Ana Pérez Núñez", "Desarrolladora Frontend Senior", "ana@example.com", "PERFIL PROFESIONAL"].map(
+      (part) => text.indexOf(part),
+    );
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("still renders the CV when the photo is corrupt", async () => {
+    const photo = { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0x00]), type: "jpeg" as const };
+    const bytes = await renderCvPdf({ cv, contact, language: "es", jobTitle: "Frontend Lead", photo });
+    const { text } = await extractText(await getDocumentProxy(new Uint8Array(bytes)), { mergePages: true });
+    expect(text).toContain("Ana Pérez Núñez");
+  });
+
   it("builds a safe file name", () => {
     expect(cvFileName("Ana Pérez", "Frontend / Lead")).toBe("Ana Perez - Frontend Lead - CV.pdf");
     expect(cvFileName("", "")).toBe("CV.pdf");
+  });
+});
+
+describe("detectPhotoType", () => {
+  it("reads the type from the file's bytes", () => {
+    expect(detectPhotoType(TINY_PNG)).toBe("png");
+    expect(detectPhotoType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe("jpeg");
+    expect(detectPhotoType(new TextEncoder().encode("GIF89a"))).toBeNull();
+    expect(detectPhotoType(new Uint8Array())).toBeNull();
   });
 });
 
